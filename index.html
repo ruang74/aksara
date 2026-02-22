@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Anti-Cache untuk memastikan HP selalu memuat versi terbaru -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>Honeycomb Word Game 3D - Clue System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --navy-dark: #0a192f;
+            --navy-light: #112240;
+            --accent-blue: #64ffda;
+        }
+
+        body {
+            background-color: var(--navy-dark);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        #grid-container {
+            padding: 40px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            perspective: 1000px;
+            filter: drop-shadow(0 20px 30px rgba(0,0,0,0.5));
+            min-height: 400px;
+        }
+
+        .hexagon-row {
+            display: flex;
+            justify-content: center;
+        }
+
+        .hexagon-row:not(:first-child) {
+            margin-top: -24px;
+        }
+
+        .hexagon-row:nth-child(even) {
+            transform: translateX(42px);
+        }
+
+        .hex {
+            width: 80px;
+            height: 92px;
+            background: var(--navy-light);
+            position: relative;
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            margin: 2px;
+            transform-style: preserve-3d;
+        }
+
+        .hex:hover {
+            transform: scale(1.1) translateZ(30px);
+            z-index: 50;
+            background: #1d3557;
+        }
+
+        .hex-inner {
+            text-align: center;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            pointer-events: none;
+            padding: 5px;
+            word-wrap: break-word;
+            max-width: 90%;
+            line-height: 1.1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .flashing {
+            animation: flash 0.6s infinite alternate;
+            box-shadow: 0 0 20px white;
+            z-index: 40;
+            outline: 2px solid white !important;
+        }
+
+        @keyframes flash {
+            from { opacity: 1; filter: brightness(1.5); transform: scale(1.05) translateZ(10px); }
+            to { opacity: 0.7; filter: brightness(1); transform: scale(1) translateZ(0); }
+        }
+
+        .glass-morphism {
+            background: rgba(17, 34, 64, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(100, 255, 218, 0.1);
+        }
+
+        .btn-3d {
+            transition: all 0.1s;
+            box-shadow: 0px 4px 0px rgba(0,0,0,0.4);
+        }
+        .btn-3d:active {
+            transform: translateY(2px);
+            box-shadow: 0px 1px 0px rgba(0,0,0,0.4);
+        }
+
+        @media (max-width: 640px) {
+            .hex { width: 60px; height: 69px; margin: 1px; }
+            .hexagon-row:not(:first-child) { margin-top: -18px; }
+            .hexagon-row:nth-child(even) { transform: translateX(31px); }
+            #grid-container { padding: 20px 5px 150px 5px; }
+            h1 { font-size: 3rem !important; }
+        }
+
+        #db-loading {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            background: rgba(0,0,0,0.8);
+            padding: 10px;
+            border-radius: 50%;
+            display: none;
+            color: #64ffda;
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(255,255,255,0.05);
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #64ffda;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div id="db-loading"><i class="fas fa-sync fa-spin"></i></div>
+
+    <!-- Layar Selamat Datang -->
+    <div id="welcome-screen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-navy-dark text-center p-6 text-white overflow-y-auto">
+        <div class="mb-4 animate-pulse">
+             <i class="fas fa-hexagon text-teal-400 text-6xl md:text-8xl"></i>
+        </div>
+        <h1 class="text-4xl md:text-7xl font-black mb-4 text-white tracking-tighter uppercase italic">
+            SELAMAT <span class="text-teal-400">DATANG</span>
+        </h1>
+        <p class="text-lg md:text-xl text-gray-400 mb-8 max-w-lg">Game Kata Strategi Sarang Lebah. Masukkan password admin untuk mengatur kata.</p>
+        
+        <div class="flex flex-col gap-4 items-center mb-8 w-full max-w-sm">
+            <button onclick="startGame()" class="w-full px-12 py-5 bg-teal-500 hover:bg-teal-400 text-navy-dark font-extrabold rounded-full text-xl md:text-2xl btn-3d transition-all">
+                MULAI BERMAIN <i class="fas fa-play ml-2"></i>
+            </button>
+        </div>
+
+        <!-- Akses Admin -->
+        <div class="p-6 glass-morphism rounded-2xl border border-teal-500/20 max-w-xs w-full">
+            <h3 class="text-[10px] font-black uppercase tracking-widest text-teal-400 mb-3">Panel Admin</h3>
+            <div class="flex flex-col gap-3">
+                <input id="welcome-password" type="password" placeholder="Password Admin" 
+                       class="w-full px-4 py-3 rounded-lg bg-white text-navy-dark font-bold outline-none focus:ring-4 focus:ring-teal-500/50 transition-all text-center">
+                <button onclick="checkWelcomeAdmin()" 
+                        class="w-full py-2 bg-teal-600 hover:bg-teal-500 text-white font-black rounded-lg text-xs uppercase tracking-tighter btn-3d">
+                    LOGIN ADMIN <i class="fas fa-lock-open ml-1"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Struktur Utama Aplikasi -->
+    <div id="game-app" class="hidden container mx-auto px-2 md:px-4 py-4 md:py-6">
+        
+        <!-- Header & Stats -->
+        <div class="flex flex-wrap justify-between items-center mb-4 md:mb-6 glass-morphism p-4 md:p-6 rounded-2xl shadow-2xl relative z-[60] gap-4">
+            <div class="w-full md:w-auto text-center md:text-left">
+                <h2 id="level-display" class="text-2xl md:text-3xl font-black text-teal-400 tracking-widest uppercase">LEVEL 1</h2>
+                <p class="text-[10px] text-gray-400 uppercase tracking-widest">Sambungkan 5 kotak (+50 Poin Bonus)</p>
+            </div>
+            
+            <div class="flex items-center justify-between w-full md:w-auto gap-6 md:gap-10">
+                <div id="team-stats-container" class="flex gap-6 md:gap-10 flex-1 justify-center">
+                </div>
+                <button onclick="goHome()" class="bg-teal-500/20 text-teal-400 w-10 h-10 md:w-12 md:h-12 rounded-xl hover:bg-teal-500 hover:text-navy-dark transition flex items-center justify-center relative z-[70] border border-teal-500/30">
+                    <i class="fas fa-home text-lg md:text-xl"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Grid Container -->
+        <div class="relative overflow-visible py-4 md:py-10 z-10">
+            <div id="grid-container">
+            </div>
+        </div>
+
+        <!-- Panel Kontrol Konfirmasi -->
+        <div id="action-controls" class="fixed bottom-4 left-4 right-4 md:left-1/2 md:-translate-x-1/2 md:right-auto glass-morphism p-4 md:p-5 rounded-3xl shadow-2xl flex flex-col items-center gap-3 hidden border-2 border-teal-500/30 z-[80] max-w-lg w-full">
+            <div class="flex flex-col items-center w-full gap-2 text-center">
+                <div id="clue-section" class="w-full pb-2 border-b border-gray-700">
+                    <p class="text-[8px] text-teal-400 uppercase font-black tracking-widest">Petunjuk (Clue)</p>
+                    <p id="revealed-clue" class="text-sm md:text-base font-semibold text-white italic">---</p>
+                </div>
+                
+                <div id="active-word-display" class="hidden w-full pt-1">
+                    <p class="text-[8px] text-teal-400 uppercase font-black tracking-widest">Jawaban</p>
+                    <p id="revealed-word" class="text-xl md:text-2xl font-black text-white uppercase tracking-tight">---</p>
+                </div>
+            </div>
+            
+            <div class="flex flex-col gap-2 w-full">
+                <p id="confirm-instruction" class="text-[8px] text-center text-gray-400 font-bold uppercase tracking-widest">Klik lagi untuk ungkap jawaban</p>
+                <div id="scoring-buttons" class="flex gap-2 justify-center flex-wrap hidden">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Modal -->
+    <div id="admin-modal" class="fixed inset-0 bg-black/95 z-[200] hidden items-center justify-center p-4">
+        <div class="bg-navy-light w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl p-6 md:p-8 border border-gray-700">
+            <div class="flex justify-between items-center mb-8">
+                <h2 class="text-2xl md:text-3xl font-black text-white uppercase tracking-tighter">Panel Kontrol Admin</h2>
+                <button onclick="closeAdminDirectly()" class="text-4xl text-gray-500 hover:text-white">&times;</button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <!-- Team Management -->
+                <div class="space-y-6">
+                    <h3 class="text-xl font-bold text-teal-400 flex items-center gap-2">
+                        <i class="fas fa-users"></i> Pengaturan Tim
+                    </h3>
+                    <div class="flex gap-2">
+                        <input id="new-team-name" type="text" placeholder="Nama Tim" class="bg-white border border-gray-300 rounded-lg p-3 flex-1 text-gray-900 font-semibold outline-none focus:ring-2 focus:ring-teal-500 text-sm">
+                        <input id="new-team-color" type="color" value="#3b82f6" class="w-12 h-11 bg-transparent border-none cursor-pointer">
+                        <button onclick="addTeam()" class="bg-teal-600 hover:bg-teal-500 px-4 rounded-lg font-bold transition text-white text-xs">TAMBAH</button>
+                    </div>
+                    <div id="admin-team-list" class="space-y-2"></div>
+                    <button onclick="resetPoints()" class="w-full py-3 bg-orange-600/20 text-orange-400 border border-orange-600/50 rounded-lg font-bold hover:bg-orange-600/30 transition text-sm">RESET SEMUA POIN</button>
+                    
+                    <div class="mt-4 border-t border-gray-700 pt-4">
+                        <h4 class="text-[10px] font-black uppercase text-teal-400 mb-2">Ganti Password Admin:</h4>
+                        <div class="flex gap-2">
+                            <input id="new-admin-password" type="password" placeholder="Password Baru" class="bg-white border border-gray-300 rounded-lg p-3 flex-1 text-gray-900 font-semibold outline-none focus:ring-2 focus:ring-teal-500 text-xs">
+                            <button onclick="changeAdminPassword()" class="bg-teal-600 hover:bg-teal-500 px-4 rounded-lg font-bold transition text-white text-xs btn-3d uppercase">SIMPAN</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Word Management -->
+                <div class="space-y-4">
+                    <h3 class="text-xl font-bold text-teal-400 flex items-center gap-2">
+                        <i class="fas fa-spell-check"></i> Bank Kata & Clue
+                    </h3>
+                    <p class="text-[10px] text-gray-400 italic">Format: Clue,Jawaban. Clue,Jawaban.</p>
+                    <div class="flex flex-col gap-1">
+                        <select id="admin-level-select" onchange="updateAdminWordList()" class="w-full bg-white border border-gray-300 rounded-lg p-3 text-gray-900 font-black outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer text-sm uppercase">
+                            <option value="1">LEVEL 1</option>
+                            <option value="2">LEVEL 2</option>
+                            <option value="3">LEVEL 3</option>
+                            <option value="4">LEVEL 4</option>
+                        </select>
+                    </div>
+                    <textarea id="admin-word-input" rows="4" placeholder="Contoh: Raja Hutan,Singa. Ibu Kota RI,Jakarta." class="w-full bg-white border border-gray-300 rounded-lg p-3 text-gray-900 font-medium outline-none focus:ring-2 focus:ring-teal-500 text-sm"></textarea>
+                    <div class="flex gap-2">
+                        <button onclick="saveWords()" class="flex-1 py-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold transition text-white text-sm">SIMPAN</button>
+                        <button onclick="resetWords()" class="px-4 py-3 bg-red-600/20 text-red-500 border border-red-600/50 rounded-lg font-bold hover:bg-red-600/30 transition"><i class="fas fa-trash"></i></button>
+                    </div>
+
+                    <div class="mt-4 border-t border-gray-700 pt-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <h4 class="text-[10px] font-black uppercase text-teal-400">Daftar Kata Tersimpan:</h4>
+                            <button onclick="bulkDeleteLevelWords()" class="text-[9px] bg-red-500/10 text-red-500 border border-red-500/30 px-2 py-1 rounded hover:bg-red-500/20 font-black">
+                                HAPUS MASAL LEVEL INI
+                            </button>
+                        </div>
+                        <div id="admin-word-list" class="max-h-40 overflow-y-auto custom-scroll space-y-1 text-xs">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-8 pt-8 border-t border-gray-800 flex justify-center">
+                <button onclick="initLevel(currentLevel)" class="px-10 py-4 bg-teal-500 text-navy-dark font-black rounded-xl hover:bg-teal-400 shadow-xl btn-3d w-full md:w-auto">
+                    TERAPKAN & REFRESH GAME
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Celebration Overlay -->
+    <div id="celebration" class="fixed inset-0 bg-black/95 z-[300] hidden flex-col items-center justify-center text-center p-6 backdrop-blur-md">
+        <div id="celeb-content" class="animate-bounce mb-6">
+            <i class="fas fa-trophy text-yellow-400 text-7xl md:text-9xl drop-shadow-[0_0_30px_rgba(250,204,21,0.5)]"></i>
+        </div>
+        <h2 id="celeb-title" class="text-4xl md:text-6xl font-black mb-4 text-white uppercase italic tracking-tighter">LUAR BIASA!</h2>
+        <p id="celeb-message" class="text-xl md:text-3xl text-teal-300 font-bold mb-10 max-w-2xl"></p>
+        <button onclick="nextLevel()" id="next-level-btn" class="px-10 py-4 bg-teal-500 text-navy-dark font-black rounded-full text-lg md:text-xl btn-3d">
+            LANJUTKAN <i class="fas fa-arrow-right ml-2"></i>
+        </button>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global state
+        let db = null;
+        let auth = null;
+        let user = null;
+        let isInitialLoadDone = false; // Flag untuk mencegah overwrite data cloud
+        let adminPassword = 'admin123';
+        let teams = [
+            { id: 0, name: 'Tim Hijau', color: '#10b981', score: 0 },
+            { id: 1, name: 'Tim Merah', color: '#ef4444', score: 0 }
+        ];
+        const teamColorPalette = ['#3b82f6', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316', '#a855f7', '#eab308'];
+        let nextColorIndex = 0;
+        let currentLevel = 1;
+        let wordsData = { 1: [], 2: [], 3: [], 4: [] };
+        let grid = []; 
+        let activeHexIndex = null;
+        let isRevealed = false;
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'game-kata-3d';
+        
+        // Coba memuat dari LocalStorage sebagai cadangan (GitHub Pages)
+        function loadLocalFallback() {
+            const localWords = localStorage.getItem('game_kata_words');
+            const localTeams = localStorage.getItem('game_kata_teams');
+            const localPass = localStorage.getItem('game_kata_pass');
+            if (localWords) wordsData = JSON.parse(localWords);
+            if (localTeams) teams = JSON.parse(localTeams);
+            if (localPass) adminPassword = localPass;
+        }
+
+        function saveLocalFallback() {
+            localStorage.setItem('game_kata_words', JSON.stringify(wordsData));
+            localStorage.setItem('game_kata_teams', JSON.stringify(teams));
+            localStorage.setItem('game_kata_pass', adminPassword);
+        }
+
+        loadLocalFallback();
+
+        try {
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                const initAuth = async () => {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                };
+
+                onAuthStateChanged(auth, (u) => {
+                    user = u;
+                    if (user) {
+                        setupRealtimeSync();
+                    }
+                });
+                
+                initAuth();
+            } else {
+                console.warn("Konfigurasi Firebase tidak ditemukan. Berjalan dalam mode lokal.");
+                isInitialLoadDone = true; 
+            }
+        } catch (error) {
+            console.error("Kesalahan inisialisasi database:", error);
+            isInitialLoadDone = true;
+        }
+
+        function setupRealtimeSync() {
+            if (!db || !user) return;
+            document.getElementById('db-loading').style.display = 'block';
+            
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'gameConfig', 'settings');
+            
+            onSnapshot(docRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const cloudData = docSnap.data();
+                    
+                    const oldWordsDataStr = JSON.stringify(wordsData);
+                    
+                    if (cloudData.wordsData) wordsData = JSON.parse(cloudData.wordsData);
+                    if (cloudData.teams) teams = JSON.parse(cloudData.teams);
+                    if (cloudData.adminPassword) adminPassword = cloudData.adminPassword;
+                    
+                    // Simpan ke local juga sebagai cache
+                    saveLocalFallback();
+                    
+                    updateAdminTeamList();
+                    renderStats();
+                    updateAdminWordList();
+
+                    const isGameActive = !document.getElementById('game-app').classList.contains('hidden');
+                    
+                    // Jika data berubah drastis (misal admin update kata dari PC), HP akan merender ulang grid
+                    if (isGameActive && (oldWordsDataStr !== JSON.stringify(wordsData) || grid.length === 0)) {
+                        initLevel(currentLevel); 
+                    }
+                }
+                isInitialLoadDone = true;
+                document.getElementById('db-loading').style.display = 'none';
+            }, (error) => {
+                console.error("Sync error:", error);
+                isInitialLoadDone = true;
+                document.getElementById('db-loading').style.display = 'none';
+            });
+        }
+
+        async function syncToCloud() {
+            // JANGAN SIMPAN jika data belum pernah berhasil dimuat (mencegah reset ke 0)
+            if (!isInitialLoadDone) return;
+            
+            saveLocalFallback(); // Selalu simpan ke local device
+
+            if (!db || !user) return;
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'gameConfig', 'settings'), {
+                    wordsData: JSON.stringify(wordsData),
+                    teams: JSON.stringify(teams),
+                    adminPassword: adminPassword,
+                    lastUpdate: Date.now()
+                });
+            } catch (e) {
+                console.error("Error saving data:", e);
+            }
+        }
+
+        // --- GAME LOGIC ---
+        window.startGame = () => {
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('game-app').classList.remove('hidden');
+            initLevel(currentLevel);
+        };
+
+        window.goHome = () => {
+            document.getElementById('game-app').classList.add('hidden');
+            document.getElementById('welcome-screen').classList.remove('hidden');
+        };
+
+        function getInitialsFromWords(phrase) {
+            if (!phrase) return "";
+            return phrase.split(' ')
+                         .filter(word => word.length > 0)
+                         .map(word => word[0])
+                         .join('')
+                         .toUpperCase();
+        }
+
+        function initLevel(lvl) {
+            currentLevel = lvl;
+            document.getElementById('level-display').innerText = `LEVEL ${lvl}`;
+            activeHexIndex = null;
+            isRevealed = false;
+            document.getElementById('action-controls').classList.add('hidden');
+            
+            grid = [];
+            const levelData = wordsData[lvl] || [];
+            
+            for (let i = 0; i < 25; i++) {
+                const data = levelData[i] || { word: "KATA", clue: "Belum ada petunjuk admin." };
+                const initials = getInitialsFromWords(data.word);
+
+                grid.push({
+                    initial: initials,
+                    fullWord: data.word,
+                    clue: data.clue,
+                    owner: null, 
+                    id: i
+                });
+            }
+
+            renderGrid();
+            renderStats();
+            updateAdminTeamList();
+            updateAdminWordList();
+            closeAdminDirectly();
+        }
+
+        function getDynamicFontSize(text) {
+            const length = text.length;
+            const isMobile = window.innerWidth < 640;
+            if (length <= 3) return isMobile ? "0.9rem" : "1.1rem";
+            if (length <= 6) return isMobile ? "0.75rem" : "0.95rem";
+            if (length <= 9) return isMobile ? "0.6rem" : "0.75rem";
+            if (length <= 12) return isMobile ? "0.5rem" : "0.65rem";
+            return isMobile ? "0.4rem" : "0.55rem";
+        }
+
+        function renderGrid() {
+            const container = document.getElementById('grid-container');
+            if (!container) return;
+            container.innerHTML = '';
+            for (let r = 0; r < 5; r++) {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'hexagon-row';
+                for (let c = 0; c < 5; c++) {
+                    const idx = r * 5 + c;
+                    const data = grid[idx];
+                    const hex = document.createElement('div');
+                    hex.className = 'hex';
+                    hex.id = `hex-${idx}`;
+                    if (data.owner !== null) {
+                        const ownerTeam = teams.find(t => t.id === data.owner);
+                        if (ownerTeam) hex.style.backgroundColor = ownerTeam.color;
+                    }
+                    hex.onclick = () => handleHexClick(idx);
+                    const displayText = data.owner !== null ? data.fullWord : data.initial;
+                    const fontSize = getDynamicFontSize(displayText);
+                    hex.innerHTML = `<div class="hex-inner" style="font-size: ${fontSize};"><span class="initial text-white uppercase">${displayText}</span></div>`;
+                    rowDiv.appendChild(hex);
+                }
+                container.appendChild(rowDiv);
+            }
+        }
+
+        function renderStats() {
+            const container = document.getElementById('team-stats-container');
+            if (!container) return;
+            container.innerHTML = '';
+            const scoringDiv = document.getElementById('scoring-buttons');
+            scoringDiv.innerHTML = '';
+            teams.forEach((team) => {
+                const stat = document.createElement('div');
+                stat.className = 'flex flex-col items-center';
+                stat.innerHTML = `<span class="text-[8px] md:text-[10px] font-black uppercase tracking-widest mb-1" style="color: ${team.color}">${team.name}</span><span class="text-2xl md:text-4xl font-black italic shadow-text">${team.score}</span>`;
+                container.appendChild(stat);
+
+                const btn = document.createElement('button');
+                btn.className = 'px-3 md:px-5 py-2 rounded-xl font-black text-navy-dark btn-3d text-[10px] md:text-sm uppercase transition-all whitespace-nowrap text-white';
+                btn.style.backgroundColor = team.color;
+                btn.innerText = team.name;
+                btn.onclick = () => awardHex(team.id);
+                scoringDiv.appendChild(btn);
+            });
+        }
+
+        function handleHexClick(index) {
+            if (grid[index].owner !== null) return;
+            if (activeHexIndex === index) {
+                revealWord(index);
+            } else {
+                if (activeHexIndex !== null) {
+                    const prevHex = document.getElementById(`hex-${activeHexIndex}`);
+                    if (prevHex) prevHex.classList.remove('flashing');
+                }
+                activeHexIndex = index;
+                const currHex = document.getElementById(`hex-${index}`);
+                if (currHex) currHex.classList.add('flashing');
+                document.getElementById('revealed-clue').innerText = grid[index].clue;
+                document.getElementById('action-controls').classList.remove('hidden');
+                document.getElementById('active-word-display').classList.add('hidden');
+                document.getElementById('scoring-buttons').classList.add('hidden');
+                document.getElementById('confirm-instruction').innerText = "Klik lagi untuk ungkap jawaban";
+                isRevealed = false;
+            }
+        }
+
+        function revealWord(index) {
+            isRevealed = true;
+            const currHex = document.getElementById(`hex-${index}`);
+            if (currHex) currHex.classList.remove('flashing');
+            document.getElementById('revealed-word').innerText = grid[index].fullWord;
+            document.getElementById('active-word-display').classList.remove('hidden');
+            document.getElementById('scoring-buttons').classList.remove('hidden');
+            document.getElementById('confirm-instruction').innerText = "Konfirmasi Pemenang:";
+        }
+
+        function awardHex(teamId) {
+            if (activeHexIndex === null || !isRevealed) return;
+            const team = teams.find(t => t.id === teamId);
+            if (!team) return;
+            grid[activeHexIndex].owner = teamId;
+            const hex = document.getElementById(`hex-${activeHexIndex}`);
+            if (hex) {
+                hex.style.backgroundColor = team.color;
+                const inner = hex.querySelector('.hex-inner');
+                inner.querySelector('.initial').innerText = grid[activeHexIndex].fullWord;
+                inner.style.fontSize = getDynamicFontSize(grid[activeHexIndex].fullWord);
+            }
+            team.score += 10;
+            if (checkBonus(teamId)) {
+                team.score += 50;
+                showCelebration(`TIM ${team.name.toUpperCase()} MENYAMBUNG 5 KOTAK! BONUS 50 POIN!`);
+            }
+            activeHexIndex = null;
+            document.getElementById('action-controls').classList.add('hidden');
+            renderStats();
+            if (grid.every(h => h.owner !== null)) finishLevel();
+            syncToCloud(); 
+        }
+
+        function checkBonus(teamId) {
+            for (let r = 0; r < 5; r++) {
+                let count = 0;
+                for (let c = 0; c < 5; c++) { if (grid[r * 5 + c].owner === teamId) count++; else break; }
+                if (count === 5) return true;
+            }
+            for (let c = 0; c < 5; c++) {
+                let count = 0;
+                for (let r = 0; r < 5; r++) { if (grid[r * 5 + c].owner === teamId) count++; else break; }
+                if (count === 5) return true;
+            }
+            let d1 = 0, d2 = 0;
+            for (let i = 0; i < 5; i++) { if (grid[i * 5 + i].owner === teamId) d1++; else break; }
+            if (d1 === 5) return true;
+            for (let i = 0; i < 5; i++) { if (grid[i * 5 + (4 - i)].owner === teamId) d2++; else break; }
+            return d2 === 5;
+        }
+
+        function finishLevel() {
+            let winner = teams.reduce((prev, current) => (prev.score > current.score) ? prev : current);
+            showCelebration(`LEVEL SELESAI! PEMENANG SEMENTARA: ${winner.name}`, true);
+        }
+
+        function showCelebration(msg, isEnd = false) {
+            document.getElementById('celeb-message').innerText = msg;
+            document.getElementById('celebration').classList.remove('hidden');
+            document.getElementById('celebration').classList.add('flex');
+            const btn = document.getElementById('next-level-btn');
+            if (isEnd) {
+                btn.innerHTML = currentLevel < 4 ? `LEVEL ${currentLevel + 1} <i class="fas fa-arrow-right ml-2"></i>` : `RESTART <i class="fas fa-redo ml-2"></i>`;
+                btn.onclick = currentLevel < 4 ? () => nextLevel() : () => location.reload();
+            } else {
+                btn.innerHTML = `LANJUTKAN <i class="fas fa-play ml-2"></i>`;
+                btn.onclick = () => {
+                    document.getElementById('celebration').classList.add('hidden');
+                    document.getElementById('celebration').classList.remove('flex');
+                };
+            }
+        }
+
+        function nextLevel() {
+            document.getElementById('celebration').classList.add('hidden');
+            document.getElementById('celebration').classList.remove('flex');
+            initLevel(currentLevel + 1);
+        }
+
+        // --- ADMIN PANEL FUNCTIONS ---
+        window.checkWelcomeAdmin = () => {
+            const passInput = document.getElementById('welcome-password');
+            if (passInput.value === adminPassword) {
+                const modal = document.getElementById('admin-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                passInput.value = "";
+                updateAdminWordList();
+            } else {
+                alert("Password Salah!");
+            }
+        };
+
+        window.toggleAdmin = () => {
+            const modal = document.getElementById('admin-modal');
+            const isHidden = modal.classList.contains('hidden');
+            if (isHidden) {
+                const pass = prompt("Masukkan Password Admin:");
+                if (pass === adminPassword) {
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                    updateAdminWordList();
+                } else if (pass !== null) {
+                    alert("Password Salah!");
+                }
+            } else {
+                closeAdminDirectly();
+            }
+        };
+
+        window.changeAdminPassword = async () => {
+            const newPass = document.getElementById('new-admin-password').value;
+            if (!newPass) {
+                alert("Password baru tidak boleh kosong!");
+                return;
+            }
+            if (confirm("Ganti password admin?")) {
+                adminPassword = newPass;
+                await syncToCloud();
+                alert("Password admin berhasil diperbarui!");
+                document.getElementById('new-admin-password').value = "";
+            }
+        };
+
+        function closeAdminDirectly() {
+            const modal = document.getElementById('admin-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+        window.closeAdminDirectly = closeAdminDirectly;
+
+        window.addTeam = async () => {
+            const nameInput = document.getElementById('new-team-name');
+            const colorInput = document.getElementById('new-team-color');
+            if (!nameInput.value) return;
+            const newId = teams.length > 0 ? Math.max(...teams.map(t => t.id)) + 1 : 0;
+            teams.push({ id: newId, name: nameInput.value, color: colorInput.value, score: 0 });
+            nameInput.value = '';
+            nextColorIndex = (nextColorIndex + 1) % teamColorPalette.length;
+            colorInput.value = teamColorPalette[nextColorIndex];
+            renderStats();
+            updateAdminTeamList();
+            await syncToCloud();
+        };
+
+        function updateAdminTeamList() {
+            const list = document.getElementById('admin-team-list');
+            if (!list) return;
+            list.innerHTML = '';
+            teams.forEach((t) => {
+                const item = document.createElement('div');
+                item.className = 'flex justify-between items-center bg-navy-dark/50 p-3 rounded-lg border border-gray-700';
+                item.innerHTML = `<div class="flex items-center gap-3 text-xs"><div class="w-5 h-5 rounded-full" style="background:${t.color}"></div><span class="font-bold text-white text-xs">${t.name}</span></div><button onclick="removeTeam(${t.id})" class="text-red-500 p-2"><i class="fas fa-trash-alt text-white"></i></button>`;
+                list.appendChild(item);
+            });
+        }
+        window.updateAdminTeamList = updateAdminTeamList;
+
+        window.removeTeam = async (id) => {
+            if (teams.length <= 1) return;
+            teams = teams.filter(t => t.id !== id);
+            renderStats();
+            updateAdminTeamList();
+            await syncToCloud();
+        };
+
+        window.saveWords = async () => {
+            const lvl = document.getElementById('admin-level-select').value;
+            const input = document.getElementById('admin-word-input').value;
+            if (!input) return;
+            const pairs = input.split('.').filter(p => p.includes(','));
+            const formatted = pairs.map(p => {
+                const parts = p.split(',');
+                return { clue: parts[0].trim(), word: parts[1].trim() };
+            });
+            if (formatted.length === 0) {
+                alert("Format salah! Gunakan format: Clue,Jawaban. Clue,Jawaban.");
+                return;
+            }
+            wordsData[lvl] = [...(wordsData[lvl] || []), ...formatted];
+            await syncToCloud();
+            updateAdminWordList();
+            alert(`Berhasil menyimpan kata untuk Level ${lvl}`);
+            document.getElementById('admin-word-input').value = '';
+        };
+
+        function updateAdminWordList() {
+            const list = document.getElementById('admin-word-list');
+            const lvl = document.getElementById('admin-level-select').value;
+            if (!list) return;
+            list.innerHTML = '';
+            const currentWords = wordsData[lvl] || [];
+            if (currentWords.length === 0) {
+                list.innerHTML = '<p class="text-[10px] text-gray-500 italic">Belum ada kata di level ini.</p>';
+                return;
+            }
+            currentWords.forEach((item, index) => {
+                const row = document.createElement('div');
+                row.className = 'flex justify-between items-center bg-navy-dark/40 p-2 rounded-lg border border-gray-800 text-[10px]';
+                row.innerHTML = `<div class="flex-1 truncate pr-2"><span class="text-teal-400 font-bold">${item.word}</span><span class="text-gray-400"> - ${item.clue}</span></div><button onclick="removeWord(${lvl}, ${index})" class="text-red-400 hover:text-red-300 p-1"><i class="fas fa-trash"></i></button>`;
+                list.appendChild(row);
+            });
+        }
+        window.updateAdminWordList = updateAdminWordList;
+
+        window.removeWord = async (lvl, index) => {
+            wordsData[lvl].splice(index, 1);
+            await syncToCloud();
+            updateAdminWordList();
+        };
+
+        window.bulkDeleteLevelWords = async () => {
+            const lvl = document.getElementById('admin-level-select').value;
+            if(confirm(`Hapus SEMUA kata pada LEVEL ${lvl}?`)) {
+                wordsData[lvl] = [];
+                await syncToCloud();
+                updateAdminWordList();
+            }
+        };
+
+        window.resetWords = async () => {
+            if(confirm("Hapus SEMUA daftar kata dari SEMUA level?")) {
+                wordsData = { 1:[], 2:[], 3:[], 4:[] };
+                await syncToCloud();
+                updateAdminWordList();
+                alert("Daftar kata dikosongkan.");
+            }
+        };
+
+        window.resetPoints = async () => {
+            teams.forEach(t => t.score = 0);
+            renderStats();
+            await syncToCloud();
+            alert("Semua poin tim telah direset.");
+        };
+
+        window.initLevel = initLevel;
+        window.nextLevel = nextLevel;
+        window.addEventListener('resize', () => { if (grid.length > 0) renderGrid(); });
+        
+        // Initial setup calls
+        updateAdminTeamList();
+        renderStats();
+
+    </script>
+</body>
+</html>
